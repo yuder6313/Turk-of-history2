@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Age of Clicks: Multiplayer Real Wi-Fi Engine</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.85);
+            --panel-border: rgba(255, 255, 255, 0.1);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --color-gold: #f59e0b;
+            --color-danger: #ef4444;
+            --color-success: #22c55e;
+            --color-blue: #3b82f6;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-main); overflow: hidden; width: 100vw; height: 100vh; }
+
+        /* Multiplayer Giriş Ekranı */
+        #lobi-ekrani {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #090d16; z-index: 10000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px;
+        }
+        .lobi-kutu {
+            background: var(--panel-bg); border: 1px solid var(--panel-border);
+            padding: 30px; border-radius: 12px; width: 400px; text-align: center;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+        .lobi-input {
+            width: 100%; padding: 12px; margin: 10px 0; border-radius: 6px;
+            border: 1px solid var(--panel-border); background: rgba(0,0,0,0.3);
+            color: white; font-size: 1.1rem; text-align: center; text-transform: uppercase;
+        }
+        .lobi-btn {
+            width: 100%; padding: 12px; border-radius: 6px; border: none;
+            font-weight: bold; cursor: pointer; margin-top: 5px; font-size: 1rem;
+            transition: background 0.2s;
+        }
+        .btn-kur { background: var(--color-blue); color: white; }
+        .btn-katil { background: var(--color-success); color: white; }
+        .btn-baslat { background: var(--color-gold); color: black; display: none; margin-top: 15px; }
+
+        #yukleme-ekrani {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg-dark); z-index: 9999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            gap: 20px; transition: opacity 0.5s ease; pointer-events: none; opacity: 1;
+        }
+
+        .spinner {
+            width: 50px; height: 50px; border: 5px solid rgba(255,255,255,0.1);
+            border-top-color: var(--color-gold); border-radius: 50%; animation: don 1s linear infinite;
+        }
+        @keyframes don { to { transform: rotate(360deg); } }
+
+        #ust-bar {
+            position: absolute; top: 0; left: 0; width: 100%; height: 65px;
+            background: var(--panel-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--panel-border); z-index: 100;
+            display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+        }
+
+        .kaynaklar { display: flex; gap: 20px; }
+        .kaynak-kart { display: flex; flex-direction: column; align-items: flex-end; }
+        .kaynak-baslik { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; }
+        .kaynak-deger { font-size: 0.95rem; font-weight: 600; }
+        .negatif { color: var(--color-danger); }
+        .pozitif { color: var(--color-success); }
+
+        #ana-konteyner { position: absolute; top: 65px; left: 0; width: 100%; height: calc(100% - 65px); display: flex; }
+        
+        #sol-konsol {
+            width: 350px; height: 100%; background: var(--panel-bg); backdrop-filter: blur(12px);
+            border-right: 1px solid var(--panel-border); z-index: 90; display: flex; flex-direction: column;
+        }
+
+        .sekme-butonlari { display: flex; border-bottom: 1px solid var(--panel-border); background: rgba(0,0,0,0.2); }
+        .sekme-buton { flex: 1; padding: 15px; background: transparent; border: none; color: var(--text-muted); font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .sekme-buton.aktif { color: var(--text-main); border-bottom: 3px solid var(--color-gold); background: rgba(255,255,255,0.05); }
+
+        .gelistirme-listesi { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 12px; }
+        .gelistirme-kart { background: rgba(255,255,255,0.03); border: 1px solid var(--panel-border); border-radius: 6px; padding: 14px; }
+        .gelistirme-buton { width: 100%; padding: 10px; margin-top: 10px; border-radius: 4px; border: none; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
+        .gelistirme-buton:hover { background: #1d4ed8; }
+
+        #harita-alani { flex: 1; height: 100%; position: relative; background: #0b0f19; }
+        #harita-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+        #harita-canvas:active { cursor: grabbing; }
+
+        #sag-panel {
+            position: absolute; right: 20px; top: 20px; width: 340px; max-height: 85%;
+            background: var(--panel-bg); backdrop-filter: blur(12px); border: 1px solid var(--panel-border);
+            border-radius: 8px; padding: 15px; z-index: 80; display: none; flex-direction: column; gap: 10px;
+            overflow-y: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+
+        .diplomasi-grup { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; }
+        .dip-buton { width: 100%; padding: 8px; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; color: white; font-size: 0.85rem; }
+
+        #alt-bar {
+            position: absolute; bottom: 20px; left: 370px; right: 20px; height: 60px;
+            background: var(--panel-bg); backdrop-filter: blur(12px); border: 1px solid var(--panel-border);
+            border-radius: 8px; z-index: 80; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+        }
+
+        .komuta-buton { background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); color: var(--text-main); padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        .komuta-buton.aktif { background: var(--color-gold); color: black; font-weight: bold; }
+
+        #ticker-kutusu {
+            position: absolute; bottom: 95px; left: 370px; right: 20px; height: 100px;
+            background: rgba(15, 23, 42, 0.95); border: 1px solid var(--panel-border); border-radius: 6px;
+            z-index: 75; padding: 10px; overflow-y: auto; font-family: monospace; font-size: 0.75rem;
+        }
+        .ticker-satir { margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.02); padding-bottom: 2px; }
+        .ticker-sistem { color: #60a5fa; }
+        .ticker-savas { color: #ef4444; font-weight: bold; }
+        .ticker-diplomasi { color: #eab308; }
+    </style>
+</head>
+<body>
+
+    <div id="lobi-ekrani">
+        <div class="lobi-kutu">
+            <h2 style="color: var(--color-gold); margin-bottom: 15px;">AOC: LOBİ ODASI</h2>
+            <p id="lobi-durum-metni" style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 15px;">Bir ağ modülü seçin veya odaya bağlanın.</p>
+            
+            <input type="text" id="input-oda-kodu" class="lobi-input" placeholder="4 HANELİ ODA KODU" maxlength="4">
+            
+            <button class="lobi-btn btn-kur" onclick="multiplayerOdaKur()">YENİ ODA KUR (HOST)</button>
+            <button class="lobi-btn btn-katil" onclick="multiplayerOdayaKatil()">ODAYA KATIL (MİSAFİR)</button>
+            
+            <div id="katilan-oyuncular-kutusu" style="margin-top: 15px; text-align: left; font-size: 0.9rem; display: none;">
+                <b style="color: var(--color-gold);">Bağlı Oyuncular (<span id="oyuncu-sayisi">1</span>/4):</b>
+                <div id="oyuncu-listesi" style="color: var(--text-main); margin-top: 5px;"></div>
+            </div>
+
+            <button class="lobi-btn btn-baslat" id="btn-host-baslat" onclick="multiplayerOyunuBaslat()">OYUNU BAŞLAT ⚔️</button>
+        </div>
+    </div>
+
+    <div id="yukleme-ekrani">
+        <div class="spinner"></div>
+        <h3 id="yukleme-metni">Dünya Coğrafyası ve Sınırlar Çiziliyor...</h3>
+    </div>
+
+    <div id="ust-bar">
+        <div>
+            <span id="tarih-gosterge" style="font-weight: bold; font-size: 1.1rem;">1 Ocak 1936</span>
+            <span id="hiz-etiket" style="color:var(--color-gold); margin-left: 10px; font-size: 0.85rem;">X1</span>
+            <span id="vasal-uyari" style="margin-left: 15px; font-size: 0.9rem; font-weight: bold; padding: 2px 8px; border-radius: 4px; display: none;"></span>
+            <span id="faksiyon-etiketi" style="margin-left: 15px; font-size: 0.9rem; font-weight: bold; color: var(--color-blue); background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 4px;">Faksiyon: Atanıyor...</span>
+        </div>
+        <div class="kaynaklar">
+            <div class="kaynak-kart"><span class="kaynak-baslik">Hazine</span><span class="kaynak-deger" id="res-altin">1000</span></div>
+            <div class="kaynak-kart"><span class="kaynak-baslik">Net Gelir</span><span class="kaynak-deger" id="res-gelir">+50</span></div>
+            <div class="kaynak-kart"><span class="kaynak-baslik">Enflasyon</span><span class="kaynak-deger" id="res-enflasyon">%0.0</span></div>
+            <div class="kaynak-kart"><span class="kaynak-baslik">Teknoloji</span><span class="kaynak-deger" id="res-tek">Lvl 1</span></div>
+            <div class="kaynak-kart"><span class="kaynak-baslik">Toplam Ordu</span><span class="kaynak-deger" id="res-piyade">100</span></div>
+        </div>
+    </div>
+
+    <div id="ana-konteyner">
+        <div id="sol-konsol">
+            <div class="sekme-butonlari">
+                <button class="sekme-buton aktif" id="sekme-btn-ekonomi" onclick="sekmeDegistir('ekonomi')">ALTYAPI</button>
+                <button class="sekme-buton" id="sekme-btn-askeri" onclick="sekmeDegistir('askeri')">ASKERİ & TEK</button>
+            </div>
+            <div class="gelistirme-listesi" id="gelistirme-listesi"></div>
+        </div>
+
+        <div id="harita-alani">
+            <canvas id="harita-canvas"></canvas>
+
+            <div id="sag-panel">
+                <h3 id="panel-ulke-adi" style="color: var(--color-gold);">Ülke</h3>
+                <p id="panel-ulke-faksiyon" style="font-size: 0.9rem; font-weight: bold;"></p>
+                <p id="panel-iliskiler" style="font-size: 0.9rem; font-weight: bold;">Bizimle İlişkiler: 0</p>
+                <hr style="border-color: var(--panel-border)">
+                <p>Teknoloji Seviyesi: <span id="panel-tek">1</span></p>
+                <p>Ordu Gücü: <span id="panel-garnizon">0</span></p>
+                <p style="font-size: 0.8rem; color: var(--text-muted);" id="panel-guc-kiyas">Güç Dengesi: Hesaplanıyor...</p>
+                
+                <hr style="border-color: var(--panel-border)">
+                <h4 style="font-size:0.9rem; color: var(--text-muted);">Askeri Aksiyonlar</h4>
+                <div class="diplomasi-grup">
+                    <button class="dip-buton" style="background:var(--color-danger); display:none;" id="btn-fetih-savas" onclick="savasBaslat('fetih')">Fetih Savaşı Aç</button>
+                    <button class="dip-buton" style="background:var(--color-gold); color: black; display:none;" id="btn-vasal-savas" onclick="savasBaslat('vassal')">Vassallaştırma Savaşı Aç</button>
+                    <button class="dip-buton" style="background:var(--color-blue); display:none;" id="btn-bagimsizlik" onclick="savasBaslat('bagimsizlik')">💥 BAĞIMSIZLIK SAVAŞI BAŞLAT!</button>
+                </div>
+
+                <hr style="border-color: var(--panel-border)">
+                <h4 style="font-size:0.9rem; color: var(--text-muted);">Diplomatik İlişkiler</h4>
+                <div class="diplomasi-grup" id="diplomasi-eylem-alani">
+                    <button class="dip-buton" style="background:#10b981;" onclick="diplomasiYap('gelistir')">🤝 İlişkileri Geliştir (+25)</button>
+                    <button class="dip-buton" style="background:#f97316;" onclick="diplomasiYap('hakaret')">🤬 Hakaret Et (-30)</button>
+                    <button class="dip-buton" style="background:#8b5cf6;" onclick="diplomasiYap('pakt')">📜 Saldırmazlık Paktı Öner</button>
+                    <button class="dip-buton" style="background:#06b6d4;" onclick="diplomasiYap('hediye')">💰 Altın Hediyesi Gönder (-150 Altın)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ticker-kutusu"></div>
+
+    <div id="alt-bar">
+        <div>
+            <button class="komuta-buton aktif" id="m-siyasi" onclick="haritaModuDegistir('siyasi')">SİYASİ HARİTA</button>
+            <button class="komuta-buton" id="m-diplomasi" onclick="haritaModuDegistir('diplomasi')">DİPLOMASİ & VASALLAR</button>
+        </div>
+        <div id="zaman-paneli-kontrol">
+            <button class="komuta-buton" onclick="zamanKomutuGonder(0)">DURDUR</button>
+            <button class="komuta-buton aktif" id="btn-hiz-1" onclick="zamanKomutuGonder(1)">X1</button>
+            <button class="komuta-buton" id="btn-hiz-2" onclick="zamanKomutuGonder(2)">X2</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+
+    <script>
+        const WEB_GEOJSON_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+        
+        let gameState = {
+            oyuncuFaksiyon: "United Kingdom", // Varsayılan, lobi belirleyecek
+            isHost: false,
+            mevcutSekme: "ekonomi",
+            tarih: { yil: 1936, ay: 1, gun: 1 },
+            hiz: 0, // Oyun lobi kurulana kadar durdurulur
+            haritaModu: 'siyasi',
+            altin: 1000,
+            enflasyon: 0.0,
+            ordular: {},
+            teknolojiler: {},
+            vasallar: {},
+            iliskiler: {},
+            paktlar: {},
+            eyaletler: [],
+            faksiyonRenkleri: {}
+        };
+
+        // Network/P2P Global Yönetim Nesneleri
+        let peer = null;
+        let p2pBaglantilari = [];
+        let bagliFaksiyonlar = ["United Kingdom"]; 
+        let faksiyonHavuzu = ["France", "Germany", "USSR"];
+
+        let canvas, ctx;
+        let zoom = 1.0;
+        let panX = 0, panY = 0;
+        let isDragging = false;
+        let startX, startY;
+        let lastMouseDownX = 0, lastMouseDownY = 0;
+        let seciliEyaletId = null;
+
+        let gelistirmeVerileri = {
+            ekonomi: [
+                { id: "vergi", isim: "Merkezi Finans Yapılandırması", seviye: 1, maliyet: 200, tanim: "Enflasyonu düşürmeye odaklanır ve düzenleme sağlar." },
+                { id: "fabrika", isim: "Endüstriyel Ağ Kurulumu", seviye: 0, maliyet: 400, tanim: "Her seviye tur başına kalıcı olarak +30 Altın gelir ekler." }
+            ],
+            askeri: [
+                { id: "ordu_bas", isim: "Seferberlik Düzenle (Ordu Bas)", seviye: 0, maliyet: 150, tanim: "+35 Ordu verir ancak tur başı geliri düşürür." },
+                { id: "ordu_serbest", isim: "Birlikleri Terhis Et (Ordu Bırak)", seviye: 0, maliyet: 0, tanim: "Mevcut ordunuzdan 40 asker serbest bırakır. Bakım yükünü azaltır." },
+                { id: "teknoloji", isim: "Askeri Doktrin (Teknoloji Atla)", seviye: 1, maliyet: 500, tanim: "Teknoloji seviyenizi yükseltir. Savaşlarda taktiksel üstünlük sağlar." }
+            ]
+        };
+
+        // --- MULTIPLAYER P2P ENGINE (REAL WIFI) ---
+        
+        function multiplayerOdaKur() {
+            let odaKodu = Math.floor(1000 + Math.random() * 9000).toString();
+            document.getElementById('input-oda-kodu').value = odaKodu;
+            document.getElementById('lobi-durum-metni').innerText = "Oda açılıyor... Lütfen bekleyin.";
+
+            peer = new Peer('AOC-' + odaKodu);
+
+            peer.on('open', (id) => {
+                gameState.isHost = true;
+                gameState.oyuncuFaksiyon = "United Kingdom";
+                document.getElementById('faksiyon-etiketi').innerText = "Faksiyon: United Kingdom (HOST)";
+                document.getElementById('lobi-durum-metni').innerText = "Oda Başarıyla Kuruldu! Arkadaşlarınızla Paylaşın.";
+                document.getElementById('katilan-oyuncular-kutusu').style.display = 'block';
+                document.getElementById('btn-host-baslat').style.display = 'block';
+                lobiOyuncuListesiniGuncelle();
+            });
+
+            peer.on('connection', (conn) => {
+                if (p2pBaglantilari.length >= 3) {
+                    conn.on('open', () => {
+                        conn.send({ tip: 'REDDEDILDI', mesaj: 'Oda dolu!' });
+                        setTimeout(() => conn.close(), 500);
+                    });
+                    return;
+                }
+
+                p2pBaglantilari.push(conn);
+                let atananFaksiyon = faksiyonHavuzu.shift();
+                bagliFaksiyonlar.push(atananFaksiyon);
+
+                conn.on('open', () => {
+                    conn.send({
+                        tip: 'KABUL_EDILDI',
+                        faksiyon: atananFaksiyon,
+                        mevcutOyuncular: bagliFaksiyonlar
+                    });
+                    p2pAgaYayinla({ tip: 'OYUNCU_KATILDI', list: bagliFaksiyonlar });
+                    lobiOyuncuListesiniGuncelle();
+                });
+
+                conn.on('data', (data) => {
+                    p2pVeriPaketiIsle(data);
+                });
+            });
+        }
+
+        function multiplayerOdayaKatil() {
+            let odaKodu = document.getElementById('input-oda-kodu').value.trim();
+            if (odaKodu.length !== 4) {
+                alert("Lütfen geçerli 4 haneli bir oda kodu girin!");
+                return;
+            }
+
+            document.getElementById('lobi-durum-metni').innerText = "Odaya bağlanılıyor...";
+            peer = new Peer();
+
+            peer.on('open', (id) => {
+                let conn = peer.connect('AOC-' + odaKodu);
+                
+                conn.on('open', () => {
+                    p2pBaglantilari.push(conn);
+                });
+
+                conn.on('data', (data) => {
+                    if (data.tip === 'KABUL_EDILDI') {
+                        gameState.isHost = false;
+                        gameState.oyuncuFaksiyon = data.faksiyon;
+                        document.getElementById('faksiyon-etiketi').innerText = "Faksiyon: " + data.faksiyon + " (MİSAFİR)";
+                        document.getElementById('faksiyon-etiketi').style.color = "var(--color-gold)";
+                        document.getElementById('lobi-durum-metni').innerText = "Odaya başarıyla girildi! Kurucunun oyunu başlatması bekleniyor...";
+                        document.getElementById('katilan-oyuncular-kutusu').style.display = 'block';
+                        
+                        // Misafirlerin zaman kontrol butonlarını gizleyelim veya devre dışı bırakalım
+                        document.getElementById('zaman-paneli-kontrol').style.pointerEvents = 'none';
+                        document.getElementById('zaman-paneli-kontrol').style.opacity = '0.5';
+
+                        bagliFaksiyonlar = data.mevcutOyuncular;
+                        lobiOyuncuListesiniGuncelle();
+                    }
+                    else if (data.tip === 'REDDEDILDI') {
+                        alert(data.mesaj);
+                        peer.destroy();
+                    }
+                    else {
+                        p2pVeriPaketiIsle(data);
+                    }
+                });
+            });
+        }
+
+        function lobiOyuncuListesiniGuncelle() {
+            document.getElementById('oyuncu-sayisi').innerText = bagliFaksiyonlar.length;
+            let listeKutusu = document.getElementById('oyuncu-listesi');
+            listeKutusu.innerHTML = '';
+            bagliFaksiyonlar.forEach(f => {
+                let p = document.createElement('div');
+                p.style.padding = "4px 0";
+                p.innerHTML = `• ${f} ${f === "United Kingdom" ? "<span style='color:var(--color-blue);'>[Host]</span>" : "<span style='color:var(--color-success);'>[Oyuncu]</span>"}`;
+                listeKutusu.appendChild(p);
+            });
+        }
+
+        function p2pAgaYayinla(veriPaketi) {
+            p2pBaglantilari.forEach(c => {
+                if (c.open) c.send(veriPaketi);
+            });
+        }
+
+        function multiplayerOyunuBaslat() {
+            if (!gameState.isHost) return; // Sadece kurucu başlatabilir
+            
+            p2pAgaYayinla({ tip: 'OYUN_BASLAT', state: gameState });
+            
+            document.getElementById('lobi-ekrani').style.display = 'none';
+            haritayiWebdenYukle();
+            zamanHiziSet(1);
+        }
+
+        function p2pVeriPaketiIsle(data) {
+            switch(data.tip) {
+                case 'OYUNCU_KATILDI':
+                    bagliFaksiyonlar = data.list;
+                    lobiOyuncuListesiniGuncelle();
+                    break;
+                case 'OYUN_BASLAT':
+                    document.getElementById('lobi-ekrani').style.display = 'none';
+                    haritayiWebdenYukle();
+                    break;
+                case 'ZAMAN_GUNCELLE':
+                    gameState.tarih = data.tarih;
+                    gameState.hiz = data.hiz;
+                    document.getElementById('hiz-etiket').innerText = `X${data.hiz}`;
+                    document.getElementById('tarih-gosterge').innerText = `${data.tarih.gun} Ay: ${data.tarih.ay} Yıl: ${data.tarih.yil}`;
+                    break;
+                case 'STATE_SYNC':
+                    gameState.ordular = data.ordular;
+                    gameState.teknolojiler = data.teknolojiler;
+                    gameState.vasallar = data.vasallar;
+                    gameState.iliskiler = data.iliskiler;
+                    gameState.paktlar = data.paktlar;
+                    
+                    // Haritadaki eyalet sahipliklerini senkronize et
+                    data.eyaletSahipleri.forEach(eSync => {
+                        let eyalet = gameState.eyaletler.find(x => x.id === eSync.id);
+                        if (eyalet) eyalet.faksiyon = eSync.faksiyon;
+                    });
+                    arayuzGuncelle();
+                    break;
+                case 'TICKER_EKLE':
+                    tickerEkle(data.mesaj, data.stil);
+                    break;
+            }
+        }
+
+        function hostStateGuncellemeYayinla() {
+            if (!gameState.isHost) return;
+            let eyaletSahipleri = gameState.eyaletler.map(x => ({ id: x.id, faksiyon: x.faksiyon }));
+            p2pAgaYayinla({
+                tip: 'STATE_SYNC',
+                ordular: gameState.ordular,
+                teknolojiler: gameState.teknolojiler,
+                vasallar: gameState.vasallar,
+                iliskiler: gameState.iliskiler,
+                paktlar: gameState.paktlar,
+                eyaletSahipleri: eyaletSahipleri
+            });
+        }
+
+        function zamanKomutuGonder(hizDegeri) {
+            if (!gameState.isHost) return; // Misafirler zamanı manipüle edemez
+            zamanHiziSet(hizDegeri);
+            p2pAgaYayinla({
+                tip: 'ZAMAN_GUNCELLE',
+                tarih: gameState.tarih,
+                hiz: gameState.hiz
+            });
+        }
+
+        // --- HARİTA VE OYUN MOTORU ---
+
+        async function haritayiWebdenYukle() {
+            try {
+                const response = await fetch(WEB_GEOJSON_URL);
+                if (!response.ok) throw new Error("Ağ hatası.");
+                const topoData = await response.json();
+                const geoData = topojson.feature(topoData, topoData.objects.countries);
+                
+                eyaletVerileriniUyarla(geoData);
+                
+                const loader = document.getElementById('yukleme-ekrani');
+                loader.style.opacity = 0;
+                setTimeout(() => loader.style.display = 'none', 500);
+
+                haritaMotorunuBaslat();
+            } catch (hata) {
+                document.getElementById('yukleme-metni').innerText = "Hata: Harita verisi yüklenemedi!";
+                console.error(hata);
+            }
+        }
+
+        function eyaletVerileriniUyarla(geoData) {
+            if (gameState.eyaletler.length > 0) return; // Zaten senkronize edildiyse es geç
+
+            let idCounter = 0;
+            geoData.features.forEach(feature => {
+                let name = feature.properties.name;
+                let faksiyonIsmi = name;
+                
+                if (name === "Turkey") {
+                    name = "Türkiye Bölgesi"; faksiyonIsmi = "United Kingdom";
+                } else if (name === "Iran") {
+                    name = "İran Bölgesi"; faksiyonIsmi = "France";
+                } else if (name === "Germany") {
+                    faksiyonIsmi = "Germany";
+                } else if (name === "Russia") {
+                    faksiyonIsmi = "USSR";
+                }
+
+                if (!gameState.ordular[faksiyonIsmi]) {
+                    gameState.ordular[faksiyonIsmi] = Math.floor(Math.random() * 120) + 70;
+                    gameState.teknolojiler[faksiyonIsmi] = 1;
+                    gameState.iliskiler[faksiyonIsmi] = 0;
+                }
+
+                if (!gameState.faksiyonRenkleri[faksiyonIsmi]) {
+                    if (faksiyonIsmi === "United Kingdom") gameState.faksiyonRenkleri[faksiyonIsmi] = "#3b82f6";
+                    else if (faksiyonIsmi === "France") gameState.faksiyonRenkleri[faksiyonIsmi] = "#ef4444";
+                    else if (faksiyonIsmi === "Germany") gameState.faksiyonRenkleri[faksiyonIsmi] = "#a8a29e";
+                    else if (faksiyonIsmi === "USSR") gameState.faksiyonRenkleri[faksiyonIsmi] = "#b91c1c";
+                    else gameState.faksiyonRenkleri[faksiyonIsmi] = `hsl(${Math.random() * 360}, 45%, 35%)`;
+                }
+
+                let poligonlar = [];
+                if (feature.geometry.type === "Polygon") {
+                    poligonlar.push(feature.geometry.coordinates[0]);
+                } else if (feature.geometry.type === "MultiPolygon") {
+                    feature.geometry.coordinates.forEach(subPoly => poligonlar.push(subPoly[0]));
+                }
+
+                gameState.eyaletler.push({
+                    id: idCounter++,
+                    isim: name,
+                    faksiyon: faksiyonIsmi,
+                    poligonlar: poligonlar,
+                    tabanGelir: Math.floor(Math.random() * 15) + 5
+                });
+            });
+
+            // Başlangıç güç dengeleri
+            bagliFaksiyonlar.forEach(f => {
+                gameState.teknolojiler[f] = 1;
+                gameState.ordular[f] = 100;
+                gameState.iliskiler[f] = 100;
+            });
+        }
+
+        function haritaMotorunuBaslat() {
+            canvas = document.getElementById('harita-canvas');
+            ctx = canvas.getContext('2d');
+            pencereleriBoyutlandir();
+            window.addEventListener('resize', pencereleriBoyutlandir);
+
+            panX = canvas.width / 2;
+            panY = canvas.height / 1.7;
+            zoom = canvas.width / 950;
+
+            haritaOlayDinleyicileriEkle();
+            sekmeDegistir('ekonomi');
+            
+            setInterval(oyunDongusu, 1000);
+            tickerEkle("Savaş simülasyon odası tamamen aktifleştirildi.", "sistem");
+            requestAnimationFrame(render);
+        }
+
+        function pencereleriBoyutlandir() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(panX, panY);
+            ctx.scale(zoom, -zoom);
+
+            gameState.eyaletler.forEach(eyalet => {
+                let anaRenk = gameState.faksiyonRenkleri[eyalet.faksiyon] || "#475569";
+                if (gameState.haritaModu === 'diplomasi') {
+                    if (eyalet.faksiyon === gameState.oyuncuFaksiyon) {
+                        anaRenk = "#3b82f6";
+                    } else if (gameState.vasallar[eyalet.faksiyon] === gameState.oyuncuFaksiyon) {
+                        anaRenk = "#f59e0b";
+                    } else if (gameState.vasallar[gameState.oyuncuFaksiyon] === eyalet.faksiyon) {
+                        anaRenk = "#7c3aed";
+                    } else if (gameState.paktlar[eyalet.faksiyon]) {
+                        anaRenk = "#10b981";
+                    } else {
+                        anaRenk = "#1e293b";
+                    }
+                }
+
+                ctx.fillStyle = (eyalet.id === seciliEyaletId) ? "#eab308" : anaRenk;
+                ctx.strokeStyle = (eyalet.id === seciliEyaletId) ? "#ffffff" : "rgba(15, 23, 42, 0.35)";
+                ctx.lineWidth = (eyalet.id === seciliEyaletId) ? 2.5 / zoom : 0.6 / zoom;
+
+                eyalet.poligonlar.forEach(poly => {
+                    ctx.beginPath();
+                    if(poly.length === 0) return;
+                    ctx.moveTo(poly[0][0] * 2.5, poly[0][1] * 2.5);
+                    for (let i = 1; i < poly.length; i++) {
+                        ctx.lineTo(poly[i][0] * 2.5, poly[i][1] * 2.5);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                });
+            });
+
+            ctx.restore();
+            requestAnimationFrame(render);
+        }
+
+        function haritaOlayDinleyicileriEkle() {
+            canvas.addEventListener('mousedown', (e) => {
+                isDragging = true; startX = e.clientX - panX; startY = e.clientY - panY;
+                lastMouseDownX = e.clientX; lastMouseDownY = e.clientY;
+            });
+            canvas.addEventListener('mousemove', (e) => {
+                if (!isDragging) return; panX = e.clientX - startX; panY = e.clientY - startY;
+            });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                let rect = canvas.getBoundingClientRect();
+                let mouseX = e.clientX - rect.left; let mouseY = e.clientY - rect.top;
+                let wheelX = (mouseX - panX) / zoom; let wheelY = (mouseY - panY) / zoom;
+                if (e.deltaY > 0) zoom /= 1.15; else zoom *= 1.15;
+                zoom = Math.max(0.2, Math.min(zoom, 20));
+                panX = mouseX - wheelX * zoom; panY = mouseY - wheelY * zoom;
+            });
+
+            canvas.addEventListener('click', (e) => {
+                let harekeMiktari = Math.sqrt(Math.pow(e.clientX - lastMouseDownX, 2) + Math.pow(e.clientY - lastMouseDownY, 2));
+                if (harekeMiktari > 7) return; 
+                let tikX = (e.offsetX - panX) / zoom;
+                let tikY = (e.offsetY - panY) / -zoom;
+                let geoTargetX = tikX / 2.5; let geoTargetY = tikY / 2.5;
+
+                let bulunan = null;
+                for (let i = 0; i < gameState.eyaletler.length; i++) {
+                    let eyalet = gameState.eyaletler[i];
+                    let icindeMi = false;
+                    for (let p = 0; p < eyalet.poligonlar.length; p++) {
+                        if (noktaPoligondaMi(geoTargetX, geoTargetY, eyalet.poligonlar[p])) { icindeMi = true; break; }
+                    }
+                    if (icindeMi) { bulunan = eyalet; break; }
+                }
+                if (bulunan) eyaletSec(bulunan);
+            });
+        }
+
+        function noktaPoligondaMi(x, y, poly) {
+            let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                let xi = poly[i][0], yi = poly[i][1];
+                let xj = poly[j][0], yj = poly[j][1];
+                let intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        function oyuncuFinansHesapla() {
+            let eyaletSayisi = gameState.eyaletler.filter(x => x.faksiyon === gameState.oyuncuFaksiyon).length;
+            let tabanGelir = eyaletSayisi * 12;
+            
+            let fabrikaGelistirmesi = gelistirmeVerileri.ekonomi.find(x => x.id === "fabrika");
+            let endustriGeliri = (fabrikaGelistirmesi ? fabrikaGelistirmesi.seviye : 0) * 30;
+            
+            let vassalGeliri = 0;
+            for(let v in gameState.vasallar) {
+                if(gameState.vasallar[v] === gameState.oyuncuFaksiyon) vassalGeliri += 25;
+            }
+
+            let oyuncuOrdusu = gameState.ordular[gameState.oyuncuFaksiyon] || 0;
+            let orduBakimMaliyeti = oyuncuOrdusu * 0.4; 
+
+            let brutGelir = tabanGelir + vassalGeliri + endustriGeliri;
+
+            let haraçMaliyeti = 0;
+            if(gameState.vasallar[gameState.oyuncuFaksiyon]) {
+                haraçMaliyeti = brutGelir * 0.35;
+            }
+
+            let enflasyonBaltalamasi = brutGelir * (gameState.enflasyon / 100);
+            let netGelir = brutGelir - orduBakimMaliyeti - enflasyonBaltalamasi - haraçMaliyeti;
+
+            return {
+                net: Math.round(netGelir),
+                bakim: Math.round(orduBakimMaliyeti),
+                enflasyonEtkisi: Math.round(enflasyonBaltalamasi),
+                harac: Math.round(haraçMaliyeti)
+            };
+        }
+
+        function eyaletSec(eyalet) {
+            seciliEyaletId = eyalet.id;
+            let faks = eyalet.faksiyon;
+            
+            document.getElementById('sag-panel').style.display = 'flex';
+            document.getElementById('panel-ulke-adi').innerText = eyalet.isim;
+            
+            let efendisi = gameState.vasallar[faks];
+            let vassalDurumu = efendisi ? ` (${efendisi}'ın Vasalı)` : " (Bağımsız)";
+            document.getElementById('panel-ulke-faksiyon').innerText = faks + vassalDurumu;
+
+            let iliskiPuan = gameState.iliskiler[faks] || 0;
+            let paktDurumu = gameState.paktlar[faks] ? " [Saldırmazlık Paktı Var]" : "";
+            let iliskiEtiket = document.getElementById('panel-iliskiler');
+            iliskiEtiket.innerText = `İlişkiler: ${iliskiPuan}${paktDurumu}`;
+            
+            if (faks === gameState.oyuncuFaksiyon) document.getElementById('panel-ulke-faksiyon').style.color = "var(--color-success)";
+            else document.getElementById('panel-ulke-faksiyon').style.color = "var(--color-gold)";
+
+            document.getElementById('panel-tek').innerText = gameState.teknolojiler[faks] || 1;
+            document.getElementById('panel-garnizon').innerText = Math.floor(gameState.ordular[faks] || 0);
+
+            let bizGuc = gameState.ordular[gameState.oyuncuFaksiyon] || 0;
+            let duzmanGuc = gameState.ordular[faks] || 0;
+            let kiyasEtiket = document.getElementById('panel-guc-kiyas');
+
+            document.getElementById('btn-fetih-savas').style.display = "none";
+            document.getElementById('btn-vasal-savas').style.display = "none";
+            document.getElementById('btn-bagimsizlik').style.display = "none";
+            document.getElementById('diplomasi-eylem-alani').style.display = "flex";
+
+            let oyuncununEfendisi = gameState.vasallar[gameState.oyuncuFaksiyon];
+
+            if (faks === gameState.oyuncuFaksiyon) {
+                kiyasEtiket.innerText = "Kendi toprağınız.";
+                document.getElementById('diplomasi-eylem-alani').style.display = "none";
+            } else {
+                if (bizGuc < duzmanGuc) {
+                    kiyasEtiket.innerText = "⚠️ Güç Dengesi: SİZDEN GÜÇLÜLER!";
+                    kiyasEtiket.className = "negatif";
+                } else {
+                    kiyasEtiket.innerText = "⚔️ Güç Dengesi: Üstünsünüz.";
+                    kiyasEtiket.className = "pozitif";
+                }
+
+                if (oyuncununEfendisi) {
+                    if (faks === oyuncununEfendisi) {
+                        document.getElementById('btn-bagimsizlik').style.display = "block";
+                    }
+                } else {
+                    document.getElementById('btn-fetih-savas').style.display = "block";
+                    if (!gameState.vasallar[faks]) {
+                        document.getElementById('btn-vasal-savas').style.display = "block";
+                    }
+                }
+            }
+        }
+
+        function diplomasiYap(tip) {
+            let hedefEyalet = gameState.eyaletler.find(x => x.id === seciliEyaletId);
+            if (!hedefEyalet) return;
+            let faks = hedefEyalet.faksiyon;
+
+            let logMetni = "";
+            if (tip === 'gelistir') {
+                gameState.iliskiler[faks] = Math.min(100, (gameState.iliskiler[faks] || 0) + 25);
+                logMetni = `🤝 ${gameState.oyuncuFaksiyon}, ${faks} ile ilişkileri geliştirdi.`;
+            } else if (tip === 'hakaret') {
+                gameState.iliskiler[faks] = Math.max(-100, (gameState.iliskiler[faks] || 0) - 30);
+                if(gameState.paktlar[faks]) delete gameState.paktlar[faks];
+                logMetni = `🤬 ${gameState.oyuncuFaksiyon}, ${faks} faksiyonuna hakaret etti!`;
+            } else if (tip === 'pakt') {
+                gameState.paktlar[faks] = true;
+                logMetni = `📜 ${gameState.oyuncuFaksiyon} ve ${faks} arasında Saldırmazlık Paktı yapıldı!`;
+            } else if (tip === 'hediye') {
+                if (gameState.altin < 150) { alert("Yetersiz altın!"); return; }
+                gameState.altin -= 150;
+                gameState.iliskiler[faks] = Math.min(100, (gameState.iliskiler[faks] || 0) + 40);
+                logMetni = `💰 ${gameState.oyuncuFaksiyon}, ${faks} faksiyonuna altın hibesi sağladı.`;
+            }
+
+            tickerEkle(logMetni, "diplomasi");
+            p2pAgaYayinla({ tip: 'TICKER_EKLE', mesaj: logMetni, stil: 'diplomasi' });
+
+            if(!gameState.isHost) {
+                // Misafir eylemini Host'a da bildirmek için tüm state'i veya hareketi gönderebilir
+                p2pAgaYayinla({ tip: 'STATE_SYNC', ordular: gameState.ordular, teknolojiler: gameState.teknolojiler, vasallar: gameState.vasallar, iliskiler: gameState.iliskiler, paktlar: gameState.paktlar, eyaletSahipleri: gameState.eyaletler.map(x => ({id:x.id, faksiyon:x.faksiyon})) });
+            } else {
+                hostStateGuncellemeYayinla();
+            }
+
+            eyaletSec(hedefEyalet);
+            arayuzGuncelle();
+        }
+
+        function savasBaslat(savasTipi) {
+            let hedefEyalet = gameState.eyaletler.find(x => x.id === seciliEyaletId);
+            if (!hedefEyalet) return;
+            let savunmacifaksiyon = hedefEyalet.faksiyon;
+            let saldirganFaksiyon = gameState.oyuncuFaksiyon;
+
+            let savasLog = "";
+            if (savasTipi === 'bagimsizlik') {
+                savunmacifaksiyon = gameState.vasallar[gameState.oyuncuFaksiyon];
+                savasLog = `🔥 İSYAN! ${saldirganFaksiyon}, efendisi ${savunmacifaksiyon}'a karşı BAĞIMSIZLIK SAVAŞI başlattı!`;
+            } else {
+                savasLog = `⚔️ SAVAŞ! ${saldirganFaksiyon} faksiyonu ${savunmacifaksiyon} faksiyonuna savaş açtı!`;
+            }
+
+            tickerEkle(savasLog, "savas");
+            p2pAgaYayinla({ tip: 'TICKER_EKLE', mesaj: savasLog, stil: 'savas' });
+
+            let saldirganOrdu = gameState.ordular[saldirganFaksiyon] || 0;
+            let savunmaciOrdu = gameState.ordular[savunmacifaksiyon] || 0;
+            let saldirganTek = gameState.teknolojiler[saldirganFaksiyon] || 1;
+            let savunmaciTek = gameState.teknolojiler[savunmacifaksiyon] || 1;
+
+            let raund = 0;
+            while (saldirganOrdu > 0 && savunmaciOrdu > 0 && raund < 6) {
+                raund++;
+                let saldirganTabanKayip = Math.floor(Math.random() * 15) + 5;
+                let savunmaciTabanKayip = Math.floor(Math.random() * 15) + 5;
+
+                let tekFarki = saldirganTek - savunmaciTek;
+                if (tekFarki > 0) savunmaciTabanKayip += Math.floor(savunmaciTabanKayip * (tekFarki * 0.25));
+                else if (tekFarki < 0) saldirganTabanKayip += Math.floor(saldirganTabanKayip * (Math.abs(tekFarki) * 0.25));
+
+                saldirganOrdu -= Math.min(saldirganTabanKayip, Math.ceil(saldirganOrdu * 0.45));
+                savunmaciOrdu -= Math.min(savunmaciTabanKayip, Math.ceil(savunmaciOrdu * 0.45));
+            }
+
+            if (saldirganOrdu > savunmaciOrdu) {
+                gameState.ordular[saldirganFaksiyon] = Math.max(25, Math.round(saldirganOrdu));
+                gameState.ordular[savunmacifaksiyon] = Math.max(10, Math.round(savunmaciOrdu / 3));
+                
+                if (savasTipi === 'bagimsizlik') {
+                    delete gameState.vasallar[gameState.oyuncuFaksiyon];
+                    tickerEkle(`🎉 ÖZGÜRLÜK! ${saldirganFaksiyon} bağımsızlığını kazandı!`, "diplomasi");
+                } else if (savasTipi === 'fetih') {
+                    gameState.eyaletler.forEach(x => { if(x.faksiyon === savunmacifaksiyon) x.faksiyon = saldirganFaksiyon; });
+                    tickerEkle(`🎉 ZAFER! ${saldirganFaksiyon}, ${savunmacifaksiyon} topraklarını ele geçirdi!`, "savas");
+                } else if (savasTipi === 'vassal') {
+                    gameState.vasallar[savunmacifaksiyon] = saldirganFaksiyon;
+                    tickerEkle(`👑 BAĞLILIK! ${savunmacifaksiyon}, ${saldirganFaksiyon} vasalı oldu.`, "diplomasi");
+                }
+            } else {
+                gameState.ordular[saldirganFaksiyon] = Math.max(5, Math.round(saldirganOrdu / 3));
+                gameState.ordular[savunmacifaksiyon] = Math.max(25, Math.round(savunmaciOrdu));
+                tickerEkle(`❌ BOZGUN! ${saldirganFaksiyon} saldırısı başarısız oldu.`, "savas");
+            }
+
+            if(gameState.isHost) hostStateGuncellemeYayinla();
+            else p2pAgaYayinla({ tip: 'STATE_SYNC', ordular: gameState.ordular, teknolojiler: gameState.teknolojiler, vasallar: gameState.vasallar, iliskiler: gameState.iliskiler, paktlar: gameState.paktlar, eyaletSahipleri: gameState.eyaletler.map(x => ({id:x.id, faksiyon:x.faksiyon})) });
+
+            document.getElementById('sag-panel').style.display = 'none';
+            seciliEyaletId = null;
+            arayuzGuncelle();
+        }
+
+        function oyunDongusu() {
+            if (gameState.hiz === 0) return;
+
+            if (gameState.isHost) {
+                // Zaman ve takvim yönetimini sadece Host (Kurucu) hesaplar ve yayar
+                gameState.tarih.gun += gameState.hiz;
+                if (gameState.tarih.gun > 30) { 
+                    gameState.tarih.gun = 1; 
+                    gameState.tarih.ay++; 
+                }
+                if (gameState.tarih.ay > 12) { 
+                    gameState.tarih.ay = 1; 
+                    gameState.tarih.yil++; 
+                }
+                
+                p2pAgaYayinla({ tip: 'ZAMAN_GUNCELLE', tarih: gameState.tarih, hiz: gameState.hiz });
+                
+                // Yapay zeka ordu büyümesi (Yalnızca host yönetir)
+                for (let faks in gameState.ordular) {
+                    if (!bagliFaksiyonlar.includes(faks)) {
+                        if (Math.random() < 0.05) gameState.ordular[faks] += Math.floor(Math.random() * 8) + 2;
+                    }
+                }
+                hostStateGuncellemeYayinla();
+            }
+
+            document.getElementById('tarih-gosterge').innerText = `${gameState.tarih.gun} Ay: ${gameState.tarih.ay} Yıl: ${gameState.tarih.yil}`;
+
+            // Kişisel Ekonomi Hesaplamaları (Tüm oyuncular kendisi için yapar)
+            let finans = oyuncuFinansHesapla();
+            gameState.altin += finans.net / 10;
+            
+            let orduYuk = (gameState.ordular[gameState.oyuncuFaksiyon] || 0) * 0.003;
+            gameState.enflasyon += (orduYuk - 0.02);
+            if(gameState.enflasyon < 0) gameState.enflasyon = 0;
+
+            arayuzGuncelle();
+        }
+
+        function arayuzGuncelle() {
+            let finans = oyuncuFinansHesapla();
+            document.getElementById('res-altin').innerText = Math.round(gameState.altin);
+            
+            let gelirGosterge = document.getElementById('res-gelir');
+            gelirGosterge.innerText = (finans.net >= 0 ? "+" : "") + finans.net;
+            gelirGosterge.className = "kaynak-deger " + (finans.net >= 0 ? "pozitif" : "negatif");
+            
+            document.getElementById('res-enflasyon').innerText = "%" + gameState.enflasyon.toFixed(1);
+            document.getElementById('res-tek').innerText = "Lvl " + gameState.teknolojiler[gameState.oyuncuFaksiyon];
+            document.getElementById('res-piyade').innerText = Math.floor(gameState.ordular[gameState.oyuncuFaksiyon] || 0);
+
+            let vasalUyari = document.getElementById('vasal-uyari');
+            let efendi = gameState.vasallar[gameState.oyuncuFaksiyon];
+            if(efendi) {
+                vasalUyari.innerText = `⚠️ KUKLA DEVLET (${efendi}'ın Sömürgesi)`;
+                vasalUyari.style.background = "var(--color-danger)";
+                vasalUyari.style.display = "inline-block";
+            } else {
+                vasalUyari.style.display = "none";
+            }
+        }
+
+        function gelistirmeArayuzunuCiz() {
+            const container = document.getElementById('gelistirme-listesi');
+            if(!container) return;
+            container.innerHTML = '';
+            
+            let kategoriler = gelistirmeVerileri[gameState.mevcutSekme];
+            kategoriler.forEach(oge => {
+                let kart = document.createElement('div');
+                kart.className = 'gelistirme-kart';
+                let ekBilgi = (oge.id === "ordu_bas" || oge.id === "ordu_serbest") ? "" : ` (Sev. ${oge.seviye})`;
+                if (oge.id === "teknoloji") ekBilgi = ` (Mevcut: Lvl ${gameState.teknolojiler[gameState.oyuncuFaksiyon]})`;
+
+                kart.innerHTML = `
+                    <h4>${oge.isim}${ekBilgi}</h4>
+                    <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px;">${oge.tanim}</p>
+                    <button class="gelistirme-buton" onclick="aksiyonYap('${oge.id}', ${oge.maliyet})">Uygula (${oge.maliyet > 0 ? oge.maliyet + ' Altın' : 'Ücretsiz'})</button>
+                `;
+                container.appendChild(kart);
+            });
+        }
+
+        function aksiyonYap(id, maliyet) {
+            if (gameState.altin < maliyet) { alert("Hazine yetersiz!"); return; }
+
+            if (id === "ordu_serbest") {
+                let mevcutOrdu = gameState.ordular[gameState.oyuncuFaksiyon] || 0;
+                if(mevcutOrdu <= 15) { alert("Minimum 15 asker kalmalı!"); return; }
+                gameState.ordular[gameState.oyuncuFaksiyon] = Math.max(15, mevcutOrdu - 40);
+            } else {
+                gameState.altin -= maliyet;
+                if (id === "fabrika") {
+                    let f = gelistirmeVerileri.ekonomi.find(x => x.id === "fabrika");
+                    f.seviye++; f.maliyet = Math.floor(f.maliyet * 1.5);
+                } 
+                else if (id === "ordu_bas") {
+                    gameState.ordular[gameState.oyuncuFaksiyon] += 35;
+                } 
+                else if (id === "teknoloji") {
+                    let tOge = gelistirmeVerileri.askeri.find(x => x.id === "teknoloji");
+                    gameState.teknolojiler[gameState.oyuncuFaksiyon]++; 
+                    tOge.seviye = gameState.teknolojiler[gameState.oyuncuFaksiyon]; 
+                    tOge.maliyet = Math.floor(tOge.maliyet * 2.2); 
+                } 
+                else if (id === "vergi") {
+                    let v = gelistirmeVerileri.ekonomi.find(x => x.id === "vergi");
+                    v.seviye++; gameState.enflasyon = Math.max(0, gameState.enflasyon - 5);
+                    v.maliyet = Math.floor(v.maliyet * 1.4);
+                }
+            }
+
+            if(!gameState.isHost) {
+                p2pAgaYayinla({ tip: 'STATE_SYNC', ordular: gameState.ordular, teknolojiler: gameState.teknolojiler, vasallar: gameState.vasallar, iliskiler: gameState.iliskiler, paktlar: gameState.paktlar, eyaletSahipleri: gameState.eyaletler.map(x => ({id:x.id, faksiyon:x.faksiyon})) });
+            } else {
+                hostStateGuncellemeYayinla();
+            }
+
+            gelistirmeArayuzunuCiz();
+            arayuzGuncelle();
+        }
+
+        function sekmeDegistir(sekmeId) {
+            gameState.mevcutSekme = sekmeId;
+            document.querySelectorAll('.sekme-buton').forEach(b => b.classList.remove('aktif'));
+            document.getElementById(`sekme-btn-${sekmeId}`).classList.add('aktif');
+            gelistirmeArayuzunuCiz();
+        }
+
+        function haritaModuDegistir(mod) {
+            gameState.haritaModu = mod;
+            document.querySelectorAll('[id^="m-"]').forEach(b => b.classList.remove('aktif'));
+            document.getElementById(`m-${mod}`).classList.add('aktif');
+        }
+
+        function zamanHiziSet(h) { 
+            gameState.hiz = h; 
+            document.getElementById('hiz-etiket').innerText = `X${h}`; 
+            document.querySelectorAll('#zaman-paneli-kontrol button').forEach(b => b.classList.remove('aktif'));
+            if(h === 1) document.getElementById('btn-hiz-1').classList.add('aktif');
+            if(h === 2) document.getElementById('btn-hiz-2').classList.add('aktif');
+        }
+        
+        function tickerEkle(m, t) { 
+            const k = document.getElementById('ticker-kutusu'); 
+            if(k) k.innerHTML = `<div class="ticker-satir ticker-${t}"><b>•</b> ${m}</div>` + k.innerHTML; 
+        }
+    </script>
+</body>
+</html>
